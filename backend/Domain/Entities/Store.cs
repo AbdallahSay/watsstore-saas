@@ -9,6 +9,19 @@ namespace WatsStore.Api.Domain.Entities
         public string OwnerName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string PasswordHash { get; set; } = string.Empty;
+        // Password recovery: only the SHA-256 hash of the reset token is stored,
+        // never the raw token. Null/expired means no recovery is in progress.
+        public string? PasswordResetTokenHash { get; set; }
+        public DateTime? PasswordResetTokenExpiresAt { get; set; }
+        // Email verification: null EmailVerifiedAt = unverified. Only the
+        // SHA-256 hash of the 6-digit code is stored, never the raw code.
+        // Stores created before this feature are backfilled as verified at
+        // startup (see Program.cs) so existing merchants are never locked out.
+        public DateTime? EmailVerifiedAt { get; set; }
+        public string? EmailVerificationCodeHash { get; set; }
+        public DateTime? EmailVerificationCodeExpiresAt { get; set; }
+        public DateTime? EmailVerificationCodeSentAt { get; set; }
+        public bool IsEmailVerified => EmailVerifiedAt.HasValue;
         public string StoreName { get; set; } = string.Empty;
         public string Slug { get; set; } = string.Empty;
         public string PublicCode { get; set; } = string.Empty;

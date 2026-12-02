@@ -24,7 +24,9 @@ import {
   Clock,
   Crown,
   Sparkles,
-  CreditCard
+  CreditCard,
+  MailWarning,
+  ShieldCheck
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { platformConfig } from '@/config/platformConfig';
@@ -48,6 +50,8 @@ export default function DashboardLayout({
     trialEndsAt?: string | null;
   } | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [summaryEmailVerified, setSummaryEmailVerified] = useState<boolean | null>(null);
+  const emailVerified = summaryEmailVerified ?? (typeof user?.emailVerified === 'boolean' ? user.emailVerified : null);
   const isLoading = !user;
 
   useEffect(() => {
@@ -62,6 +66,7 @@ export default function DashboardLayout({
         // Fetch fresh summary to get exact trial status from backend
         api.getDashboardSummary(token)
           .then((res) => {
+            if (typeof res.storeInfo?.emailVerified === 'boolean') setSummaryEmailVerified(res.storeInfo.emailVerified);
             setTrialInfo({
               isTrialExpired: !!res.isTrialExpired,
               remainingDays: res.remainingTrialDays ?? 14,
@@ -408,6 +413,31 @@ export default function DashboardLayout({
             </a>
           </div>
         ) : null}
+
+        {emailVerified === false && (
+          <div className="mb-6 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-slate-800 dark:text-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20">
+                <MailWarning className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">
+                  {t('dash.verify_email_title', undefined, 'بريدك الإلكتروني غير مؤكد بعد')}
+                </span>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                  {t('dash.verify_email_desc', undefined, 'أكّد بريدك لتصلك إشعارات المتجر ولتتمكن من تفعيل الباقات المدفوعة. أرسلنا رمز التأكيد إلى بريدك عند التسجيل.')}
+                </p>
+              </div>
+            </div>
+            <a
+              href={`/verify-email?email=${encodeURIComponent(user?.email || '')}`}
+              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shrink-0 shadow-md shadow-amber-500/25 transition-all hover:scale-105 flex items-center gap-1.5"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{t('dash.verify_email_cta', undefined, 'تأكيد البريد الآن')}</span>
+            </a>
+          </div>
+        )}
 
         {children}
       </main>

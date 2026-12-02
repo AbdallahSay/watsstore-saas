@@ -157,6 +157,14 @@ namespace WatsStore.Api.Controllers
             if (store == null)
                 return NotFound(new { message = "المتجر غير موجود" });
 
+            // Paid-plan activation requires a verified email: the merchant may
+            // use the free trial and set up the store while unverified, but no
+            // paid upgrade request can be submitted until verification.
+            if (!store.IsEmailVerified)
+            {
+                return StatusCode(403, new { message = "يرجى تأكيد بريدك الإلكتروني أولاً قبل طلب ترقية الباقة. أعد إرسال رمز التأكيد من صفحة تأكيد البريد.", code = "EMAIL_NOT_VERIFIED" });
+            }
+
             var settings = await _db.PlatformSettings.FirstOrDefaultAsync(p => p.Id == 1)
                            ?? new PlatformSetting();
 

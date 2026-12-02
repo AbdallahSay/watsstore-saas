@@ -117,13 +117,14 @@ export default function RegisterPage() {
             <p><strong>${isRtl ? 'رابط متجرك:' : 'Store URL:'}</strong> /s/${res.slug}</p>
             <p><strong>${isRtl ? 'رمز QR الدائم:' : 'Permanent QR:'}</strong> /m/${res.publicCode}</p>
             <p style="color: #059669; margin-top: 10px;">${isRtl ? 'تم إضافة قسم تجريبي "الأكثر مبيعاً" تلقائياً لتبدأ فوراً بإضافة منتجاتك.' : 'A sample category has been created so you can start adding products right away.'}</p>
+            <p style="color: #b45309; margin-top: 10px;">${isRtl ? 'أرسلنا رمز تأكيد إلى بريدك الإلكتروني. أكّده الآن أو في أي وقت من لوحة التحكم — التأكيد ضروري قبل تفعيل الباقات المدفوعة.' : 'We sent a verification code to your email. Confirm it now or later from your dashboard — verification is required before activating a paid plan.'}</p>
           </div>
         `,
         confirmButtonText: t('auth.goto_dashboard', undefined, 'الانتقال إلى لوحة التحكم 🚀'),
         confirmButtonColor: '#10B981',
       });
 
-      router.push('/dashboard');
+      router.push(`/verify-email?email=${encodeURIComponent(res.email)}`);
     } catch (err: any) {
       setErrorMsg(err.message || (isRtl ? 'حدث خطأ أثناء إنشاء الحساب' : 'An error occurred during registration'));
     } finally {

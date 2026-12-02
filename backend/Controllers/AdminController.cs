@@ -19,6 +19,13 @@ namespace WatsStore.Api.Controllers
     [ApiController]
     [Route("api/[controller]")]
     [EnableRateLimiting("admin-policy")]
+    // Admin isolation: every endpoint in this controller requires an
+    // authenticated JWT carrying the Admin role. The only exceptions are the
+    // explicitly [AllowAnonymous] login/recovery stubs below. There is no
+    // shared-secret header fallback anymore: a static key is non-expiring,
+    // non-revocable per person, and was previously accepted as a full admin
+    // credential on every admin call (see PHASE1_REPORT.md).
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
     public class AdminController : ControllerBase
     {
         private readonly AppDbContext _db;
@@ -34,25 +41,16 @@ namespace WatsStore.Api.Controllers
 
         private bool IsAdminAuthorized()
         {
-            // 1. Check JWT Identity & Role Claims
+            // JWT identity & role claims only (defense in depth behind the
+            // class-level [Authorize(Roles = "Admin")]). The former X-Admin-Key
+            // static-secret fallback was removed in Phase 1: it granted full,
+            // permanent admin access to anyone holding one shared secret.
             if (User?.Identity?.IsAuthenticated == true)
             {
                 if (User.IsInRole("Admin") ||
                     User.HasClaim(c => c.Type == "role" && c.Value == "Admin") ||
                     User.HasClaim(c => c.Type == ClaimTypes.Role && c.Value == "Admin") ||
                     User.HasClaim(c => c.Type == "isAdmin" && c.Value == "true"))
-                {
-                    return true;
-                }
-
-
-            }
-
-            // 2. Check X-Admin-Key header fallback
-            if (Request.Headers.TryGetValue("X-Admin-Key", out var headerKey) && !string.IsNullOrWhiteSpace(headerKey))
-            {
-                var secretKey = _config["AdminSettings:SecretKey"] ?? string.Empty;
-                if (!string.IsNullOrWhiteSpace(secretKey) && string.Equals(headerKey.ToString(), secretKey, StringComparison.Ordinal))
                 {
                     return true;
                 }
@@ -77,23 +75,20 @@ namespace WatsStore.Api.Controllers
         }
 
         [HttpPost("login")]
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
         [EnableRateLimiting("auth-policy")]
         public async Task<IActionResult> Login([FromBody] AdminLoginRequest request)
         {
             var adminEmail = _config["AdminSettings:Email"] ?? "abdallahsay10@gmail.com";
             var adminPassword = _config["AdminSettings:Password"] ?? string.Empty;
-            var secretKey = _config["AdminSettings:SecretKey"] ?? string.Empty;
 
             bool isValid = false;
 
-            // Method 1: Master Secret Key
-            if (!string.IsNullOrWhiteSpace(secretKey) && !string.IsNullOrWhiteSpace(request.SecretKey) && 
-                string.Equals(request.SecretKey.Trim(), secretKey, StringComparison.Ordinal))
-            {
-                isValid = true;
-            }
-            // Method 2: Admin Email + Password
-            else if (!string.IsNullOrWhiteSpace(request.Email) && !string.IsNullOrWhiteSpace(request.Password))
+            // Only credential: admin email + password (verified against the
+            // persistent BCrypt hash, with the config password as bootstrap
+            // fallback). The former "master secret key" login was removed in
+            // Phase 1 — one static secret must not be a full admin login.
+            if (!string.IsNullOrWhiteSpace(request.Email) && !string.IsNullOrWhiteSpace(request.Password))
             {
                 var cleanEmail = request.Email.Trim().ToLowerInvariant();
                 if (string.Equals(cleanEmail, adminEmail.ToLowerInvariant(), StringComparison.OrdinalIgnoreCase))
@@ -150,7 +145,6 @@ namespace WatsStore.Api.Controllers
 
             var adminEmail = _config["AdminSettings:Email"] ?? "abdallahsay10@gmail.com";
             var configPassword = _config["AdminSettings:Password"] ?? string.Empty;
-            var secretKey = _config["AdminSettings:SecretKey"] ?? string.Empty;
 
             var dbAdmin = await _db.SuperAdmins.FirstOrDefaultAsync(a => a.Email == adminEmail);
             if (dbAdmin == null)
@@ -192,6 +186,7 @@ namespace WatsStore.Api.Controllers
         }
 
         [HttpPost("forgot-password")]
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
         [EnableRateLimiting("auth-policy")]
         public async Task<IActionResult> ForgotPassword([FromBody] AdminForgotPasswordRequest request)
         {
@@ -204,6 +199,7 @@ namespace WatsStore.Api.Controllers
         }
 
         [HttpPost("reset-password")]
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
         [EnableRateLimiting("auth-policy")]
         public async Task<IActionResult> ResetPassword([FromBody] AdminResetPasswordRequest request)
         {

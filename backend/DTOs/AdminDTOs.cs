@@ -8,7 +8,8 @@ namespace WatsStore.Api.DTOs
     {
         public string? Email { get; set; }
         public string? Password { get; set; }
-        public string? SecretKey { get; set; }
+        // NOTE: SecretKey login was removed in Phase 1 (admin isolation).
+        // The property is intentionally gone; sending it has no effect.
     }
 
     public class AdminLoginResponse

@@ -42,6 +42,7 @@ namespace WatsStore.Api.DTOs
         public string? VodafoneCashNumber { get; set; }
         public string? InstaPayAddress { get; set; }
         public string PlanType { get; set; } = "Free";
+        public bool EmailVerified { get; set; }
         public bool IsActive { get; set; }
         public bool IsTrialExpired { get; set; }
         public int RemainingTrialDays { get; set; } = 14;

@@ -180,6 +180,38 @@ export const api = {
     });
   },
 
+  // Password recovery: the API answers identically whether or not the email
+  // is registered, so these responses never reveal account existence.
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return fetchJson<{ message: string }>(`${API_BASE_URL}/auth/forgot-password`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  // Email verification: register sends a 6-digit code; resend answers
+  // identically for every email so it never reveals account existence.
+  async verifyEmail(data: { email: string; code: string }): Promise<{ message: string; emailVerified?: boolean }> {
+    return fetchJson<{ message: string; emailVerified?: boolean }>(`${API_BASE_URL}/auth/verify-email`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async resendVerification(email: string): Promise<{ message: string }> {
+    return fetchJson<{ message: string }>(`${API_BASE_URL}/auth/resend-verification`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  async resetPassword(data: { email: string; token: string; newPassword: string }): Promise<{ message: string }> {
+    return fetchJson<{ message: string }>(`${API_BASE_URL}/auth/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
   // Merchant Dashboard
   async getDashboardSummary(token: string): Promise<DashboardSummary> {
     return fetchJson<DashboardSummary>(`${API_BASE_URL}/merchant/summary`, {
@@ -437,7 +469,7 @@ export const api = {
   },
 
   // Super Admin Control Panel
-  async adminLogin(data: { email?: string; password?: string; secretKey?: string }): Promise<AdminLoginResponse> {
+  async adminLogin(data: { email?: string; password?: string }): Promise<AdminLoginResponse> {
     return fetchJson<AdminLoginResponse>(`${API_BASE_URL}/admin/login`, {
       method: 'POST',
       body: JSON.stringify(data),
@@ -448,7 +480,6 @@ export const api = {
     return fetchJson<AdminPlatformStats>(`${API_BASE_URL}/admin/stats`, {
       headers: { 
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
     });
   },
@@ -462,7 +493,6 @@ export const api = {
     return fetchJson<AdminStoreSummary[]>(url, {
       headers: { 
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
     });
   },
@@ -472,7 +502,6 @@ export const api = {
       method: 'PATCH',
       headers: { 
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
     });
   },
@@ -482,7 +511,6 @@ export const api = {
       method: 'DELETE',
       headers: { 
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
     });
   },
@@ -492,7 +520,6 @@ export const api = {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify({ plan, durationDays }),
     });
@@ -503,7 +530,6 @@ export const api = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify({ days }),
     });
@@ -514,7 +540,6 @@ export const api = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify(data),
     });
@@ -550,7 +575,6 @@ export const api = {
     return fetchJson<PlatformPricingSettings>(`${API_BASE_URL}/admin/pricing`, {
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
     });
   },
@@ -560,7 +584,6 @@ export const api = {
       method: 'PUT',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify(data),
     });
@@ -614,7 +637,6 @@ export const api = {
       const res = await fetchJson<any>(`${API_BASE_URL}/admin/payment-gateways`, {
         headers: {
           Authorization: `Bearer ${token}`,
-          'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
         }
       });
       if (Array.isArray(res)) return res;
@@ -631,7 +653,6 @@ export const api = {
       method: 'PUT',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify({ gateways }),
     });
@@ -642,7 +663,6 @@ export const api = {
     return fetchJson<AllPlansResponse>(`${API_BASE_URL}/admin/plans`, {
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       }
     });
   },
@@ -652,7 +672,6 @@ export const api = {
       method: 'PUT',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify(data),
     });
@@ -664,7 +683,6 @@ export const api = {
       const res = await fetchJson<any>(`${API_BASE_URL}/admin/subscriptions/pending`, {
         headers: {
           Authorization: `Bearer ${token}`,
-          'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
         }
       });
       if (Array.isArray(res)) return res;
@@ -682,7 +700,6 @@ export const api = {
       const res = await fetchJson<any>(url, {
         headers: {
           Authorization: `Bearer ${token}`,
-          'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
         }
       });
       if (Array.isArray(res)) return res;
@@ -699,7 +716,6 @@ export const api = {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       }
     });
   },
@@ -709,7 +725,6 @@ export const api = {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${token}`,
-        'X-Admin-Key': token.startsWith('WatsStore_') ? token : '',
       },
       body: JSON.stringify({ adminNotes })
     });
