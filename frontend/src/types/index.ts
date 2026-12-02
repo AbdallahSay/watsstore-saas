@@ -168,6 +168,7 @@ export interface ApplyCouponResponse {
 
 export interface AuthResponse {
   token: string;
+  emailVerified?: boolean;
   storeId: string;
   storeName: string;
   ownerName: string;
@@ -214,6 +215,7 @@ export interface DashboardSummary {
     vodafoneCashNumber?: string | null;
     instaPayAddress?: string | null;
     planType: string;
+    emailVerified?: boolean;
     isActive: boolean;
     isTrialExpired?: boolean;
     remainingTrialDays?: number;
