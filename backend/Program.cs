@@ -52,14 +52,44 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.Configure<PasswordResetOptions>(builder.Configuration.GetSection("PasswordReset"));
 builder.Services.AddScoped<IPasswordResetNotifier, EmailPasswordResetNotifier>();
 
-// 2b. Email Service (Brevo Transactional Email)
+// 2b. Email Service (transactional email layer)
+// Provider selection via Email:Provider = Brevo | Smtp | Log | Auto.
+// Auto (default) uses Brevo when a Brevo API key is configured, otherwise the
+// logging fake — so an unconfigured deployment logs codes/links instead of
+// crashing on the Brevo sender's fail-fast constructor.
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 builder.Services.Configure<BrevoOptions>(builder.Configuration.GetSection("Brevo"));
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddHttpClient("brevo", client =>
 {
     client.BaseAddress = new Uri("https://api.brevo.com/v3/");
     client.DefaultRequestHeaders.Add("Accept", "application/json");
 });
-builder.Services.AddSingleton<IEmailSender, BrevoEmailSender>();
+var emailProvider = builder.Configuration["Email:Provider"] ?? "Auto";
+var brevoApiKey = builder.Configuration["Brevo:ApiKey"];
+switch (emailProvider.Trim().ToLowerInvariant())
+{
+    case "smtp":
+        builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        break;
+    case "log":
+    case "logging":
+        builder.Services.AddSingleton<IEmailSender, LoggingEmailSender>();
+        break;
+    case "brevo":
+        builder.Services.AddSingleton<IEmailSender, BrevoEmailSender>();
+        break;
+    default: // Auto
+        if (!string.IsNullOrWhiteSpace(brevoApiKey))
+            builder.Services.AddSingleton<IEmailSender, BrevoEmailSender>();
+        else
+            builder.Services.AddSingleton<IEmailSender, LoggingEmailSender>();
+        break;
+}
+
+// 2c. Email verification (codes delivered via IEmailVerificationNotifier)
+builder.Services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection("EmailVerification"));
+builder.Services.AddScoped<IEmailVerificationNotifier, EmailVerificationNotifier>();
 
 // 3. JWT Authentication
 var secretKey = builder.Configuration["Jwt:SecretKey"] ?? throw new InvalidOperationException("Jwt:SecretKey must be supplied through secure configuration.");
@@ -365,6 +395,11 @@ using (var scope = app.Services.CreateScope())
                 await db.Database.ExecuteSqlRawAsync(@"
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""PasswordResetTokenHash"" VARCHAR(128) NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""PasswordResetTokenExpiresAt"" TIMESTAMP WITH TIME ZONE NULL;
+                    ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""EmailVerifiedAt"" TIMESTAMP WITH TIME ZONE NULL;
+                    ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""EmailVerificationCodeHash"" VARCHAR(128) NULL;
+                    ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""EmailVerificationCodeExpiresAt"" TIMESTAMP WITH TIME ZONE NULL;
+                    ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""EmailVerificationCodeSentAt"" TIMESTAMP WITH TIME ZONE NULL;
+                    UPDATE ""Stores"" SET ""EmailVerifiedAt"" = ""CreatedAt"" WHERE ""EmailVerifiedAt"" IS NULL AND ""EmailVerificationCodeHash"" IS NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""VodafoneCashNumber"" VARCHAR(20) NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""InstaPayAddress"" VARCHAR(100) NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""ViewCount"" INT NOT NULL DEFAULT 0;
@@ -470,6 +505,15 @@ using (var scope = app.Services.CreateScope())
                         ALTER TABLE Stores ADD PasswordResetTokenHash NVARCHAR(128) NULL;
                     IF COL_LENGTH('Stores', 'PasswordResetTokenExpiresAt') IS NULL
                         ALTER TABLE Stores ADD PasswordResetTokenExpiresAt DATETIME2 NULL;
+                    IF COL_LENGTH('Stores', 'EmailVerifiedAt') IS NULL
+                        ALTER TABLE Stores ADD EmailVerifiedAt DATETIME2 NULL;
+                    IF COL_LENGTH('Stores', 'EmailVerificationCodeHash') IS NULL
+                        ALTER TABLE Stores ADD EmailVerificationCodeHash NVARCHAR(128) NULL;
+                    IF COL_LENGTH('Stores', 'EmailVerificationCodeExpiresAt') IS NULL
+                        ALTER TABLE Stores ADD EmailVerificationCodeExpiresAt DATETIME2 NULL;
+                    IF COL_LENGTH('Stores', 'EmailVerificationCodeSentAt') IS NULL
+                        ALTER TABLE Stores ADD EmailVerificationCodeSentAt DATETIME2 NULL;
+                    UPDATE Stores SET EmailVerifiedAt = CreatedAt WHERE EmailVerifiedAt IS NULL AND EmailVerificationCodeHash IS NULL;
                     IF COL_LENGTH('Stores', 'VodafoneCashNumber') IS NULL
                         ALTER TABLE Stores ADD VodafoneCashNumber NVARCHAR(20) NULL;
                     IF COL_LENGTH('Stores', 'InstaPayAddress') IS NULL 
