@@ -147,6 +147,7 @@ namespace WatsStore.Api.Controllers
                     VodafoneCashNumber = store.VodafoneCashNumber,
                     InstaPayAddress = store.InstaPayAddress,
                     PlanType = store.PlanType,
+                    EmailVerified = store.IsEmailVerified,
                     IsActive = store.IsActive,
                     IsTrialExpired = isTrialExpired,
                     RemainingTrialDays = remainingDays,
