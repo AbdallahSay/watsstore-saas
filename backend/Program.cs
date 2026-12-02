@@ -48,6 +48,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // 2. Dependency Injection
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 
+// 2a. Password recovery (merchant reset links delivered via IPasswordResetNotifier)
+builder.Services.Configure<PasswordResetOptions>(builder.Configuration.GetSection("PasswordReset"));
+builder.Services.AddScoped<IPasswordResetNotifier, EmailPasswordResetNotifier>();
+
 // 2b. Email Service (Brevo Transactional Email)
 builder.Services.Configure<BrevoOptions>(builder.Configuration.GetSection("Brevo"));
 builder.Services.AddHttpClient("brevo", client =>
@@ -359,6 +363,8 @@ using (var scope = app.Services.CreateScope())
             if (db.Database.IsNpgsql())
             {
                 await db.Database.ExecuteSqlRawAsync(@"
+                    ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""PasswordResetTokenHash"" VARCHAR(128) NULL;
+                    ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""PasswordResetTokenExpiresAt"" TIMESTAMP WITH TIME ZONE NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""VodafoneCashNumber"" VARCHAR(20) NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""InstaPayAddress"" VARCHAR(100) NULL;
                     ALTER TABLE ""Stores"" ADD COLUMN IF NOT EXISTS ""ViewCount"" INT NOT NULL DEFAULT 0;
@@ -460,7 +466,11 @@ using (var scope = app.Services.CreateScope())
             else
             {
                 await db.Database.ExecuteSqlRawAsync(@"
-                    IF COL_LENGTH('Stores', 'VodafoneCashNumber') IS NULL 
+                    IF COL_LENGTH('Stores', 'PasswordResetTokenHash') IS NULL
+                        ALTER TABLE Stores ADD PasswordResetTokenHash NVARCHAR(128) NULL;
+                    IF COL_LENGTH('Stores', 'PasswordResetTokenExpiresAt') IS NULL
+                        ALTER TABLE Stores ADD PasswordResetTokenExpiresAt DATETIME2 NULL;
+                    IF COL_LENGTH('Stores', 'VodafoneCashNumber') IS NULL
                         ALTER TABLE Stores ADD VodafoneCashNumber NVARCHAR(20) NULL;
                     IF COL_LENGTH('Stores', 'InstaPayAddress') IS NULL 
                         ALTER TABLE Stores ADD InstaPayAddress NVARCHAR(100) NULL;
