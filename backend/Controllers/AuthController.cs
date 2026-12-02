@@ -23,6 +23,9 @@ namespace WatsStore.Api.Controllers
         private readonly IJwtTokenGenerator _jwtTokenGenerator;
         private readonly IPasswordResetNotifier _resetNotifier;
         private readonly PasswordResetOptions _resetOptions;
+        private readonly IEmailVerificationNotifier _verificationNotifier;
+        private readonly EmailVerificationOptions _verificationOptions;
+        private readonly EmailOptions _emailOptions;
         private readonly ILogger<AuthController> _logger;
 
         public AuthController(
@@ -30,13 +33,42 @@ namespace WatsStore.Api.Controllers
             IJwtTokenGenerator jwtTokenGenerator,
             IPasswordResetNotifier resetNotifier,
             IOptions<PasswordResetOptions> resetOptions,
+            IEmailVerificationNotifier verificationNotifier,
+            IOptions<EmailVerificationOptions> verificationOptions,
+            IOptions<EmailOptions> emailOptions,
             ILogger<AuthController> logger)
         {
             _db = db;
             _jwtTokenGenerator = jwtTokenGenerator;
             _resetNotifier = resetNotifier;
             _resetOptions = resetOptions.Value;
+            _verificationNotifier = verificationNotifier;
+            _verificationOptions = verificationOptions.Value;
+            _emailOptions = emailOptions.Value;
             _logger = logger;
+        }
+
+        /// <summary>
+        /// Issues a fresh verification code for the store (invalidating any
+        /// previous one), stores only its hash, and delivers it by email.
+        /// Caller must have saved the store already or save right after.
+        /// </summary>
+        private async Task IssueVerificationCodeAsync(Store store)
+        {
+            var code = EmailVerificationCodes.GenerateSixDigitCode();
+            var lifetimeMinutes = _verificationOptions.CodeLifetimeMinutes > 0 ? _verificationOptions.CodeLifetimeMinutes : 30;
+            store.EmailVerificationCodeHash = PasswordResetTokens.HashToken(code);
+            store.EmailVerificationCodeExpiresAt = DateTime.UtcNow.AddMinutes(lifetimeMinutes);
+            store.EmailVerificationCodeSentAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+
+            var baseUrl = !string.IsNullOrWhiteSpace(_emailOptions.PublicBaseUrl)
+                ? _emailOptions.PublicBaseUrl.Trim().TrimEnd('/')
+                : (_resetOptions.PublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+            var verifyLink = !string.IsNullOrWhiteSpace(baseUrl)
+                ? $"{baseUrl}/verify-email?email={Uri.EscapeDataString(store.Email)}&code={code}"
+                : $"/verify-email?email={Uri.EscapeDataString(store.Email)}&code={code}";
+            await _verificationNotifier.SendVerificationCodeAsync(store.Email, store.OwnerName, code, verifyLink);
         }
 
         [HttpPost("register")]
@@ -118,11 +150,17 @@ namespace WatsStore.Api.Controllers
             _db.Stores.Add(store);
             await _db.SaveChangesAsync();
 
+            // New stores start unverified: the merchant can log in and set up
+            // the store immediately, but paid-plan activation requires a
+            // verified email (enforced in MerchantBillingController).
+            await IssueVerificationCodeAsync(store);
+
             var token = _jwtTokenGenerator.GenerateToken(store);
 
             return Ok(new AuthResponse
             {
                 Token = token,
+                EmailVerified = false,
                 StoreId = store.Id,
                 StoreName = store.StoreName,
                 OwnerName = store.OwnerName,
@@ -233,6 +271,7 @@ namespace WatsStore.Api.Controllers
             return Ok(new AuthResponse
             {
                 Token = token,
+                EmailVerified = store.IsEmailVerified,
                 StoreId = store.Id,
                 StoreName = store.StoreName,
                 OwnerName = store.OwnerName,
@@ -246,6 +285,73 @@ namespace WatsStore.Api.Controllers
                 City = store.City,
                 BusinessCategory = store.BusinessCategory
             });
+        }
+
+        // One identical answer for every outcome so resend can never be used
+        // to enumerate merchant emails (same rule as forgot-password).
+        private static readonly object ResendVerificationAnswer = new
+        {
+            message = "إذا كان هذا البريد مسجلاً وغير مؤكد بعد، سيصلك رمز تأكيد جديد خلال دقائق."
+        };
+
+        [HttpPost("verify-email")]
+        public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest request)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var genericFailure = BadRequest(new { message = "رمز التأكيد غير صالح أو منتهي الصلاحية. يرجى طلب رمز جديد." });
+
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var store = await _db.Stores.FirstOrDefaultAsync(s => s.Email == normalizedEmail);
+
+            if (store == null || !store.IsActive)
+                return genericFailure;
+
+            if (store.IsEmailVerified)
+                return Ok(new { message = "هذا البريد مؤكد بالفعل. يمكنك تسجيل الدخول.", emailVerified = true });
+
+            if (store.EmailVerificationCodeExpiresAt == null || store.EmailVerificationCodeExpiresAt.Value < DateTime.UtcNow)
+                return genericFailure;
+
+            if (!PasswordResetTokens.Verify(request.Code.Trim(), store.EmailVerificationCodeHash))
+                return genericFailure;
+
+            store.EmailVerifiedAt = DateTime.UtcNow;
+            // Single-use: the code dies the moment it succeeds.
+            store.EmailVerificationCodeHash = null;
+            store.EmailVerificationCodeExpiresAt = null;
+            await _db.SaveChangesAsync();
+
+            return Ok(new { message = "تم تأكيد بريدك الإلكتروني بنجاح. شكراً لك!", emailVerified = true });
+        }
+
+        [HttpPost("resend-verification")]
+        public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest request)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var store = await _db.Stores.FirstOrDefaultAsync(s => s.Email == normalizedEmail);
+
+            if (store != null && store.IsActive && !store.IsEmailVerified)
+            {
+                var cooldownSeconds = _verificationOptions.ResendCooldownSeconds > 0 ? _verificationOptions.ResendCooldownSeconds : 60;
+                var lastSent = store.EmailVerificationCodeSentAt;
+                if (lastSent == null || lastSent.Value.AddSeconds(cooldownSeconds) <= DateTime.UtcNow)
+                {
+                    await IssueVerificationCodeAsync(store);
+                }
+                else
+                {
+                    _logger.LogInformation(
+                        "Verification resend for {Email} suppressed by cooldown ({Seconds}s).",
+                        store.Email, cooldownSeconds);
+                }
+            }
+
+            return Ok(ResendVerificationAnswer);
         }
     }
 }
