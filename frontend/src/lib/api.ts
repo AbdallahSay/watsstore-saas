@@ -189,6 +189,22 @@ export const api = {
     });
   },
 
+  // Email verification: register sends a 6-digit code; resend answers
+  // identically for every email so it never reveals account existence.
+  async verifyEmail(data: { email: string; code: string }): Promise<{ message: string; emailVerified?: boolean }> {
+    return fetchJson<{ message: string; emailVerified?: boolean }>(`${API_BASE_URL}/auth/verify-email`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async resendVerification(email: string): Promise<{ message: string }> {
+    return fetchJson<{ message: string }>(`${API_BASE_URL}/auth/resend-verification`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
   async resetPassword(data: { email: string; token: string; newPassword: string }): Promise<{ message: string }> {
     return fetchJson<{ message: string }>(`${API_BASE_URL}/auth/reset-password`, {
       method: 'POST',
