@@ -68,6 +68,7 @@ namespace WatsStore.Api.Infrastructure.Data
                 entity.Property(s => s.Currency).HasMaxLength(20).HasDefaultValue("ج.م");
                 entity.Property(s => s.PlanType).HasMaxLength(20).HasDefaultValue("Free");
                 entity.Property(s => s.PasswordResetTokenHash).HasMaxLength(128);
+                entity.Property(s => s.EmailVerificationCodeHash).HasMaxLength(128);
                 entity.Property(s => s.VodafoneCashNumber).HasMaxLength(20);
                 entity.Property(s => s.InstaPayAddress).HasMaxLength(100);
 

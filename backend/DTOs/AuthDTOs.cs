@@ -71,9 +71,30 @@ namespace WatsStore.Api.DTOs
         public string NewPassword { get; set; } = string.Empty;
     }
 
+    public class VerifyEmailRequest
+    {
+        [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
+        [EmailAddress(ErrorMessage = "صيغة البريد الإلكتروني غير صحيحة")]
+        [StringLength(150, ErrorMessage = "البريد الإلكتروني طويل جداً")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "رمز التأكيد مطلوب")]
+        [StringLength(6, MinimumLength = 6, ErrorMessage = "رمز التأكيد مكوّن من 6 أرقام")]
+        public string Code { get; set; } = string.Empty;
+    }
+
+    public class ResendVerificationRequest
+    {
+        [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
+        [EmailAddress(ErrorMessage = "صيغة البريد الإلكتروني غير صحيحة")]
+        [StringLength(150, ErrorMessage = "البريد الإلكتروني طويل جداً")]
+        public string Email { get; set; } = string.Empty;
+    }
+
     public class AuthResponse
     {
         public string Token { get; set; } = string.Empty;
+        public bool EmailVerified { get; set; }
         public Guid StoreId { get; set; }
         public string StoreName { get; set; } = string.Empty;
         public string OwnerName { get; set; } = string.Empty;
