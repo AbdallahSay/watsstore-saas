@@ -61,17 +61,8 @@ namespace WatsStore.Api.Infrastructure.Email
             {
                 var sender = _services.GetRequiredService<IEmailSender>();
                 var safeName = string.IsNullOrWhiteSpace(toName) ? "تاجرنا العزيز" : toName;
-                var html =
-                    "<div dir=\"rtl\" style=\"font-family:sans-serif\">" +
-                    $"<h2>استعادة كلمة مرور WatsStore</h2>" +
-                    $"<p>أهلاً {System.Net.WebUtility.HtmlEncode(safeName)}،</p>" +
-                    "<p>وصلنا طلب لاستعادة كلمة مرور حساب متجرك. اضغط الزر التالي خلال 60 دقيقة لإنشاء كلمة مرور جديدة:</p>" +
-                    $"<p><a href=\"{resetLink}\" style=\"display:inline-block;padding:12px 24px;background:#10B981;color:#fff;border-radius:8px;text-decoration:none\">إعادة تعيين كلمة المرور</a></p>" +
-                    "<p>إذا لم تطلب ذلك، تجاهل هذه الرسالة — لن يتغير حسابك.</p>" +
-                    "</div>";
-                var text = $"استعادة كلمة مرور WatsStore: افتح الرابط التالي خلال 60 دقيقة لإنشاء كلمة مرور جديدة: {resetLink} — إذا لم تطلب ذلك تجاهل الرسالة.";
-
-                await sender.SendAsync(toEmail, safeName, "استعادة كلمة مرور حساب متجرك — WatsStore", html, text, cancellationToken);
+                var message = EmailTemplates.PasswordReset(safeName, resetLink, 60);
+                await sender.SendAsync(toEmail, safeName, message.Subject, message.HtmlBody, message.TextBody, cancellationToken);
             }
             catch (Exception ex)
             {
