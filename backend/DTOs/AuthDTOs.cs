@@ -47,6 +47,30 @@ namespace WatsStore.Api.DTOs
         public string Password { get; set; } = string.Empty;
     }
 
+    public class ForgotPasswordRequest
+    {
+        [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
+        [EmailAddress(ErrorMessage = "صيغة البريد الإلكتروني غير صحيحة")]
+        [StringLength(150, ErrorMessage = "البريد الإلكتروني طويل جداً")]
+        public string Email { get; set; } = string.Empty;
+    }
+
+    public class ResetPasswordRequest
+    {
+        [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
+        [EmailAddress(ErrorMessage = "صيغة البريد الإلكتروني غير صحيحة")]
+        [StringLength(150, ErrorMessage = "البريد الإلكتروني طويل جداً")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "رمز الاستعادة مطلوب")]
+        [StringLength(200, ErrorMessage = "رمز الاستعادة غير صالح")]
+        public string Token { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "كلمة المرور الجديدة مطلوبة")]
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "كلمة المرور يجب أن لا تقل عن 6 أحرف ولا تزيد عن 100 حرف")]
+        public string NewPassword { get; set; } = string.Empty;
+    }
+
     public class AuthResponse
     {
         public string Token { get; set; } = string.Empty;

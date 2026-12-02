@@ -9,6 +9,10 @@ namespace WatsStore.Api.Domain.Entities
         public string OwnerName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string PasswordHash { get; set; } = string.Empty;
+        // Password recovery: only the SHA-256 hash of the reset token is stored,
+        // never the raw token. Null/expired means no recovery is in progress.
+        public string? PasswordResetTokenHash { get; set; }
+        public DateTime? PasswordResetTokenExpiresAt { get; set; }
         public string StoreName { get; set; } = string.Empty;
         public string Slug { get; set; } = string.Empty;
         public string PublicCode { get; set; } = string.Empty;

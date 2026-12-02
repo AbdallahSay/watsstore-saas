@@ -4,9 +4,12 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using WatsStore.Api.Domain.Entities;
 using WatsStore.Api.DTOs;
 using WatsStore.Api.Infrastructure.Data;
+using WatsStore.Api.Infrastructure.Email;
 using WatsStore.Api.Infrastructure.Utils;
 
 namespace WatsStore.Api.Controllers
@@ -18,11 +21,22 @@ namespace WatsStore.Api.Controllers
     {
         private readonly AppDbContext _db;
         private readonly IJwtTokenGenerator _jwtTokenGenerator;
+        private readonly IPasswordResetNotifier _resetNotifier;
+        private readonly PasswordResetOptions _resetOptions;
+        private readonly ILogger<AuthController> _logger;
 
-        public AuthController(AppDbContext db, IJwtTokenGenerator jwtTokenGenerator)
+        public AuthController(
+            AppDbContext db,
+            IJwtTokenGenerator jwtTokenGenerator,
+            IPasswordResetNotifier resetNotifier,
+            IOptions<PasswordResetOptions> resetOptions,
+            ILogger<AuthController> logger)
         {
             _db = db;
             _jwtTokenGenerator = jwtTokenGenerator;
+            _resetNotifier = resetNotifier;
+            _resetOptions = resetOptions.Value;
+            _logger = logger;
         }
 
         [HttpPost("register")]
@@ -122,6 +136,76 @@ namespace WatsStore.Api.Controllers
                 City = store.City,
                 BusinessCategory = store.BusinessCategory
             });
+        }
+
+        // One identical answer for every outcome (registered or not, active or
+        // not) so this endpoint can never be used to enumerate merchant emails.
+        private static readonly object ForgotPasswordAnswer = new
+        {
+            message = "إذا كان هذا البريد مسجلاً لدينا، ستصلك رسالة تحتوي على رابط لإعادة تعيين كلمة المرور خلال دقائق."
+        };
+
+        [HttpPost("forgot-password")]
+        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var store = await _db.Stores.FirstOrDefaultAsync(s => s.Email == normalizedEmail);
+
+            if (store != null && store.IsActive)
+            {
+                var rawToken = PasswordResetTokens.GenerateRawToken();
+                var lifetimeMinutes = _resetOptions.TokenLifetimeMinutes > 0 ? _resetOptions.TokenLifetimeMinutes : 60;
+                store.PasswordResetTokenHash = PasswordResetTokens.HashToken(rawToken);
+                store.PasswordResetTokenExpiresAt = DateTime.UtcNow.AddMinutes(lifetimeMinutes);
+                await _db.SaveChangesAsync();
+
+                var baseUrl = (_resetOptions.PublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+                if (!string.IsNullOrWhiteSpace(baseUrl))
+                {
+                    var link = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(rawToken)}&email={Uri.EscapeDataString(store.Email)}";
+                    await _resetNotifier.SendResetLinkAsync(store.Email, store.OwnerName, link);
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        "Password reset requested for {Email} but PasswordReset:PublicBaseUrl is not configured; no link was delivered.",
+                        store.Email);
+                }
+            }
+
+            return Ok(ForgotPasswordAnswer);
+        }
+
+        [HttpPost("reset-password")]
+        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var genericFailure = BadRequest(new { message = "رابط الاستعادة غير صالح أو منتهي الصلاحية. يرجى طلب رابط جديد." });
+
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var store = await _db.Stores.FirstOrDefaultAsync(s => s.Email == normalizedEmail);
+
+            if (store == null || !store.IsActive)
+                return genericFailure;
+
+            if (store.PasswordResetTokenExpiresAt == null || store.PasswordResetTokenExpiresAt.Value < DateTime.UtcNow)
+                return genericFailure;
+
+            if (!PasswordResetTokens.Verify(request.Token, store.PasswordResetTokenHash))
+                return genericFailure;
+
+            store.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+            // Single-use: the token dies the moment it succeeds.
+            store.PasswordResetTokenHash = null;
+            store.PasswordResetTokenExpiresAt = null;
+            await _db.SaveChangesAsync();
+
+            return Ok(new { message = "تم تعيين كلمة المرور الجديدة بنجاح. يمكنك الآن تسجيل الدخول بها." });
         }
 
         [HttpPost("login")]
